@@ -67,6 +67,9 @@ nav.links a:hover{color:var(--fg)}
 nav.links a.on{color:var(--fg)}
 nav.links a.on::after,nav.links a:hover::after{transform:scaleX(1)}
 .nav-cta{white-space:nowrap}
+.essai-admin{margin:0 0 18px;padding:14px 16px;border:1px solid #2f5a33;border-radius:12px;background:#16301a}
+.essai-admin.off{border-color:#6b2a25;background:#3a1512}
+
 .ha-strip{margin:0 0 16px;padding:12px 16px;border:1px solid var(--line);border-radius:12px;background:var(--bg-2);color:var(--muted);font-size:15px}
 .ha-strip b{color:var(--fg)}
 .prod .sizes{margin:6px 0 10px;color:var(--muted);font-size:13px}
@@ -528,6 +531,9 @@ const RESET=':root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);p
 const JOURS=["Lundi","Mardi","Mercredi","Jeudi","Vendredi","Samedi","Dimanche"];
 const PUBLICS=["Enfants","Ados","Adultes","Femmes","Compétition","Tous"];
 let DATA=JSON.parse(document.getElementById("club-data").textContent);
+// Bouton « Cours d’essai » affiché ou masqué (Espace bureau → Infos du club)
+const essaiOff=X=>!!(((X||DATA)||{}).club||{}).essaiFerme;
+const ctaEssai=(label,cls="btn",X)=>essaiOff(X)?"":`<a class="${cls}" href="#demande" data-type="essai">${label}</a>`;
 const SEEDS=[
   {id:"affil-2026",run(D){
     D.actus=D.actus||[];
@@ -571,7 +577,9 @@ const waHref=t=>{let n=String(t).replace(/\D/g,"");if(n.startsWith("0"))n="33"+n
 const mapHref=c=>"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(c.adresse+" "+c.ville);
 const initials=n=>String(n||"?").trim().split(/\s+/).map(w=>w[0]).slice(0,2).join("").toUpperCase();
 
-const TYPES=[["essai","Cours d’essai"],["inscription","Inscription"],["info","Renseignement"],["partenariat","Partenariat / sponsor"],["autre","Autre"]];
+const TYPES_ALL=[["essai","Cours d’essai"],["inscription","Inscription"],["info","Renseignement"],["partenariat","Partenariat / sponsor"],["autre","Autre"]];
+const TYPES_FN=()=>essaiOff()?TYPES_ALL.filter(([k])=>k!=="essai"):TYPES_ALL;
+const TYPES=TYPES_ALL;
 const FORM={type:"essai",nom:"",tel:"",email:"",pour:"Moi (adulte)",age:"",cours:"",message:"",ok:false,status:"idle",err:""};
 function formText(){
   const t=TYPES.find(x=>x[0]===FORM.type)[1];
@@ -579,17 +587,19 @@ function formText(){
 }
 function formHTML(D){
   const c=D.club;
+  if(essaiOff(D)&&FORM.type==="essai")FORM.type="info";
   const cours=[...new Set(D.planning.map(s=>s.cours).filter(Boolean))];
   const waText=encodeURIComponent("Bonjour, "+formText());
   const fallback=`<p class="help" style="margin:0">Vous pouvez aussi écrire directement au club : <a href="${waHref(c.whatsapp||c.tel)}?text=${waText}" target="_blank" rel="noopener">par WhatsApp</a> ou à ${esc(c.email)}.</p>`;
   if(FORM.status==="sent") return `<div class="ask" id="demande"><div class="side"><div class="eyebrow">Demande envoyée</div><h3>Merci ${esc(FORM.nom.split(" ")[0])} !</h3></div>
     <div class="form-ok"><b>C’est bien reçu</b>Le club vous recontacte rapidement au ${esc(FORM.tel||FORM.email)}. Pour un cours d’essai, prévoyez une tenue de sport et une bouteille d’eau.<div style="margin-top:14px"><button class="btn ghost sm" id="form-new">Faire une autre demande</button></div></div></div>`;
   return `<div class="ask" id="demande">
-  <div class="side"><div class="eyebrow">Écrire au club</div><h3>Une question,<br>un cours d’essai ?</h3>
+  ${essaiOff(D)?`<div class="side"><div class="eyebrow">Écrire au club</div><h3>Une question ?</h3>
+    <p>Remplissez ce formulaire : votre demande arrive directement par e-mail au bureau du club, qui vous recontacte.</p></div>`:`<div class="side"><div class="eyebrow">Écrire au club</div><h3>Une question,<br>un cours d’essai ?</h3>
     <p>Remplissez ce formulaire : votre demande arrive directement par e-mail au bureau du club, qui vous recontacte.</p>
-    <p>Pour un premier cours, une tenue de sport et une bouteille d’eau suffisent.</p></div>
+    <p>Pour un premier cours, une tenue de sport et une bouteille d’eau suffisent.</p></div>`}
   <form id="ask-form" novalidate>
-    <div class="types" role="radiogroup" aria-label="Type de demande">${TYPES.map(([v,l])=>`<label><input type="radio" name="type" value="${v}" data-form="type"${FORM.type===v?" checked":""}><span>${l}</span></label>`).join("")}</div>
+    <div class="types" role="radiogroup" aria-label="Type de demande">${TYPES_FN().map(([v,l])=>`<label><input type="radio" name="type" value="${v}" data-form="type"${FORM.type===v?" checked":""}><span>${l}</span></label>`).join("")}</div>
     <div class="fgrid">
       <label class="f" for="fm-nom">Nom et prénom *<input id="fm-nom" data-form="nom" value="${esc(FORM.nom)}" autocomplete="name" required></label>
       <label class="f" for="fm-tel">Téléphone<input id="fm-tel" data-form="tel" type="tel" value="${esc(FORM.tel)}" autocomplete="tel" inputmode="tel"></label>
@@ -636,7 +646,7 @@ async function sendForm(){
   refreshForm();
 }
 function refreshForm(){const el=document.getElementById("demande");if(!el)return;const tmp=document.createElement("div");tmp.innerHTML=formHTML(DATA);el.replaceWith(tmp.firstElementChild)}
-function goForm(type,cours){FORM.type=type;if(cours!==undefined)FORM.cours=cours;if(FORM.status==="sent")FORM.status="idle";if(page!=="contact"){go("contact",{keepScroll:true})}refreshForm();document.getElementById("demande")?.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth"});setTimeout(()=>document.getElementById("fm-nom")?.focus({preventScroll:true}),400)}
+function goForm(type,cours){if(essaiOff()&&type==="essai")type="info";FORM.type=type;if(cours!==undefined)FORM.cours=cours;if(FORM.status==="sent")FORM.status="idle";if(page!=="contact"){go("contact",{keepScroll:true})}refreshForm();document.getElementById("demande")?.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion:reduce)").matches?"auto":"smooth"});setTimeout(()=>document.getElementById("fm-nom")?.focus({preventScroll:true}),400)}
 
 const daysTo=d=>{const t=new Date();t.setHours(0,0,0,0);return Math.round((new Date(d+"T00:00:00")-t)/864e5)};
 const hashStr=s=>{let x=0;for(const ch of String(s))x=(x*31+ch.charCodeAt(0))|0;return x};
@@ -970,7 +980,7 @@ function render(){
       <div class="eyebrow in" style="--d:0">◆ Association sportive · ${esc(c.ville)}</div>
       <h1><span class="in" style="--d:1">Montoiz’</span><span class="gl">Thaï Khmer</span><span class="in" style="--d:3">Boxing</span></h1>
       <p class="lead in" style="--d:4">${esc(c.accroche)}</p>
-      <div class="cta in" style="--d:5"><a class="btn" href="#demande" data-type="essai">Réserver un cours d’essai →</a><a class="btn ghost" href="#planning" data-nav="planning">Voir les horaires</a></div>
+      <div class="cta in" style="--d:5">${essaiOff(D)?"":`<a class="btn" href="#demande" data-type="essai">Réserver un cours d’essai →</a>`}<a class="btn ghost" href="#planning" data-nav="planning">Voir les horaires</a></div>
     </div>
     <div class="stage">
       <i class="ticks" aria-hidden="true"></i><i class="ring" aria-hidden="true"></i><i class="ring r2" aria-hidden="true"></i><i class="ring r3" aria-hidden="true"></i><i class="ring r4" aria-hidden="true"></i>
@@ -979,14 +989,14 @@ function render(){
       ${evts.length?`<a class="hud h2p" href="#agenda" data-nav="agenda">Prochain événement<b>${esc(evts[0].titre)}</b></a>`:`<div class="hud h2p">Saison<b>${esc(String(D.saison||"").replace("-"," – "))}</b></div>`}
     </div>
   </div>
-  <div class="tick" aria-hidden="true">${[0,1].map(()=>`<div class="track">${[0,1].map(()=>["Muay Thaï","Kun Khmer","Boxe d’Asie du Sud-Est","Enfants & adultes","Cours d’essai",...(evts.length?[evts[0].titre+" · "+fmtDate(evts[0].date)]:[])].map(t=>`<span>${esc(t)} ✦</span>`).join("")).join("")}</div>`).join("")}</div>
+  <div class="tick" aria-hidden="true">${[0,1].map(()=>`<div class="track">${[0,1].map(()=>["Muay Thaï","Kun Khmer","Boxe d’Asie du Sud-Est","Enfants & adultes",...(essaiOff(D)?[]:["Cours d’essai"]),...(evts.length?[evts[0].titre+" · "+fmtDate(evts[0].date)]:[])].map(t=>`<span>${esc(t)} ✦</span>`).join("")).join("")}</div>`).join("")}</div>
 </section>
 
 <section class="band alt"><div class="wrap">
   <div class="tiles">
     <a class="tile" href="#planning" data-nav="planning"><span class="eyebrow">Prochain entraînement</span>${nx?`<b>${JOURS[nx.s.jour]} ${esc(nx.s.debut.replace(":","h"))}</b><span>${esc(nx.s.cours||nx.s.public)}${nx.d===0?" · aujourd’hui":nx.d===1?" · demain":""}</span>`:`<b>Planning</b><span>Les horaires arrivent bientôt</span>`}<i>Voir le planning →</i></a>
     ${evts.length?`<a class="tile" href="#agenda" data-nav="agenda"><span class="eyebrow">Prochain événement</span><b>${esc(evts[0].titre)}</b><span>${esc(fmtDate(evts[0].date))}</span><i>Voir l’agenda →</i></a>`:`<a class="tile" href="#club" data-nav="club"><span class="eyebrow">Le club</span><b>Notre histoire</b><span>Disciplines, valeurs, encadrement</span><i>Découvrir →</i></a>`}
-    <a class="tile" href="#tarifs" data-nav="tarifs"><span class="eyebrow">Rejoindre le club</span><b>Inscription</b><span>Tarifs, documents, cours d’essai</span><i>Tout savoir →</i></a>
+    <a class="tile" href="#tarifs" data-nav="tarifs"><span class="eyebrow">Rejoindre le club</span><b>Inscription</b><span>${essaiOff(D)?"Tarifs et documents":"Tarifs, documents, cours d’essai"}</span><i>Tout savoir →</i></a>
     <a class="tile" href="#contact" data-nav="contact"><span class="eyebrow">Venir au club</span><b>${esc(c.ville.replace(/^\d+\s*/,""))}</b><span>${esc(c.adresse)}</span><i>Itinéraire et contact →</i></a>
   </div>
 </div></section>
@@ -1011,8 +1021,9 @@ ${G.length?`<section class="band alt"><div class="wrap">
 </div></section>`:""}
 
 <section class="band cta-band"><div class="wrap">
-  <div><div class="eyebrow">Premier cours</div><h2>Prêt à monter sur le ring ?</h2><p>Débutant, enfant ou confirmé : venez essayer un entraînement. Une tenue de sport et une bouteille d’eau suffisent.</p></div>
-  <div class="cta"><a class="btn" href="#demande" data-type="essai">Réserver un cours d’essai</a><a class="btn ghost" href="#contact" data-nav="contact">Nous contacter</a></div>
+  ${essaiOff(D)?`<div><div class="eyebrow">Le club</div><h2>Une question ?</h2><p>Le bureau vous répond par téléphone, par e-mail ou sur WhatsApp.</p></div>
+  <div class="cta"><a class="btn" href="#contact" data-nav="contact">Nous contacter</a></div>`:`<div><div class="eyebrow">Premier cours</div><h2>Prêt à monter sur le ring ?</h2><p>Débutant, enfant ou confirmé : venez essayer un entraînement. Une tenue de sport et une bouteille d’eau suffisent.</p></div>
+  <div class="cta"><a class="btn" href="#demande" data-type="essai">Réserver un cours d’essai</a><a class="btn ghost" href="#contact" data-nav="contact">Nous contacter</a></div>`}
 </div></section>
 ${isStandalone()?"":`<section class="band alt cta-band app-band"><div class="wrap"><div><div class="eyebrow">Appli du club</div><h2>Le club dans votre poche</h2><p>Installez l’appli : le planning, les actus et les photos à portée de main, même sans réseau à la salle.</p></div><div class="cta"><button class="btn install-btn" data-install>📲 Installer l’appli</button></div></div></section>`}`,
     club:()=>`<section class="band" id="club"><div class="wrap">
@@ -1052,7 +1063,7 @@ ${affilSection(D,false)}`,
   ${hasEx?`<div class="notice"><span>⚠</span><span><b>Horaires indicatifs.</b> Les créneaux marqués « à confirmer » ne sont pas encore définitifs. Appelez le club avant votre premier cours.</span></div>`:""}
   ${days.length?`<div class="week">${days.map(d=>`<div class="day${d===t?" today":""}"><h3>${JOURS[d]}${d===t?"<small>Aujourd’hui</small>":""}</h3>${shown.filter(s=>s.jour===d).map(s=>`
     <div class="sess"><div class="t">${esc(s.debut)} – ${esc(s.fin)}</div><div class="c">${esc(s.cours)}</div>
-    <div class="m"><span class="pub" data-p="${esc(s.public)}">${esc(s.public)}</span>${s.exemple?'<span class="ex">à confirmer</span>':""}<button class="try" data-try="${esc(s.id)}">Essayer</button></div>
+    <div class="m"><span class="pub" data-p="${esc(s.public)}">${esc(s.public)}</span>${s.exemple?'<span class="ex">à confirmer</span>':""}${essaiOff(D)?"":`<button class="try" data-try="${esc(s.id)}">Essayer</button>`}</div>
     ${s.coach?`<div class="coach">Avec ${esc(s.coach)}</div>`:""}</div>`).join("")}</div>`).join("")}</div>`
   :`<div class="empty"><b>Planning en préparation</b>Les horaires de la saison arrivent. En attendant, contactez le club au ${esc(c.tel)}.</div>`}
 </div></section>`,
@@ -1062,10 +1073,10 @@ ${affilSection(D,false)}`,
     <div class="prices">${D.tarifs.length?D.tarifs.map(p=>`<div class="price"><h3>${esc(p.formule)}</h3><div class="amt">${esc(p.prix)}</div><p>${esc(p.detail)}</p></div>`).join("")
       :`<div class="empty"><b>Cotisations sur demande</b>Le montant des cotisations de la saison vous est communiqué par le bureau. Écrivez-nous ou appelez le ${esc(c.tel)}.</div>`}</div>
     <aside class="docs"><h3>Documents à fournir</h3><ul>${D.documents.map(d=>`<li>${esc(d)}</li>`).join("")}</ul>
-      <div class="essai">${esc(D.essai)}</div></aside>
+      ${essaiOff(D)?"":`<div class="essai">${esc(D.essai)}</div>`}</aside>
   </div>
 </div></section>
-<section class="band cta-band"><div class="wrap"><div><div class="eyebrow">Avant de s’inscrire</div><h2>Essayez d’abord</h2><p>Le premier cours permet de découvrir le club et les coachs avant de prendre sa licence.</p></div><div class="cta"><a class="btn" href="#demande" data-type="essai">Réserver un cours d’essai</a><a class="btn ghost" href="#planning" data-nav="planning">Voir les horaires</a></div></div></section>`,
+<section class="band cta-band"><div class="wrap">${essaiOff(D)?`<div><div class="eyebrow">Le club</div><h2>Une question ?</h2><p>Le bureau vous répond pour toute question sur les cours et l’inscription.</p></div><div class="cta"><a class="btn" href="#contact" data-nav="contact">Nous contacter</a>`:`<div><div class="eyebrow">Avant de s’inscrire</div><h2>Essayez d’abord</h2><p>Le premier cours permet de découvrir le club et les coachs avant de prendre sa licence.</p></div><div class="cta"><a class="btn" href="#demande" data-type="essai">Réserver un cours d’essai</a>`}<a class="btn ghost" href="#planning" data-nav="planning">Voir les horaires</a></div></div></section>`,
     agenda:()=>`<section class="band" id="agenda"><div class="wrap">
   <div class="sec-head"><div><div class="eyebrow">À venir</div><h2>Agenda du club</h2></div><p>Galas, compétitions, stages et événements ouverts à tous.</p></div>
   ${evts.length?`<div class="agenda">${evts.map(e=>{const n=daysTo(e.date);const dt=new Date(e.date+"T12:00:00");return `<article class="event">
@@ -1123,13 +1134,13 @@ ${showAn?`<div class="annonce${an.type==="alerte"?" alerte":""}" role="status"><
   <a class="brand" href="#accueil" data-nav="accueil"><img src="${IMG.logo}" alt=""><span>Montoiz’<small>Thaï Khmer Boxing</small></span></a>
   <nav class="links" aria-label="Menu principal">${navLinks.map(([id,l])=>`<a href="#${id}" data-nav="${id}">${l}</a>`).join("")}${CHAMP?`<a href="champions.html">Champions</a>`:""}</nav>
   <a class="btn ghost sm nav-member" href="espace.html" aria-label="Espace membre"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-7 8-7s8 2.6 8 7"/></svg><span>Espace membre</span></a>
-  <a class="btn sm nav-cta" href="#demande" data-type="essai">Cours d’essai</a>
+  ${essaiOff()?"":`<a class="btn sm nav-cta" href="#demande" data-type="essai">Cours d’essai</a>`}
   <button class="burger" id="burger" aria-expanded="${menuOpen}" aria-controls="menu-panel" aria-label="${menuOpen?"Fermer le menu":"Ouvrir le menu"}"><span></span><span></span><span></span></button>
 </div></header>
 <div class="menu-panel" id="menu-panel"${menuOpen?"":" hidden"}><div class="wrap">
   <nav aria-label="Menu">${[["accueil","Accueil","Page d’entrée"],...navLinks].map(([id,l,s])=>`<a href="#${id}" data-nav="${id}"><span>${l}</span><small>${s}</small></a>`).join("")}${CHAMP?`<a href="champions.html"><span>Champions</span><small>L’équipe compétition</small></a>`:""}</nav>
   <div class="menu-contact">
-    <a class="btn" href="#demande" data-type="essai">Réserver un cours d’essai</a>
+    ${ctaEssai("Réserver un cours d’essai")}
     <a class="btn ghost" href="espace.html">👤 Espace membre</a>
     <button class="btn ghost install-btn" data-install${isStandalone()?" hidden":""}>📲 Installer l’appli sur mon téléphone</button>
     <p><b>${esc(c.tel)}</b><br>${esc(c.adresse)}, ${esc(c.ville)}</p>
@@ -1189,7 +1200,9 @@ function adminTab(){
         <li><b>Permissions</b> → <b>Contents</b> : <i>Read and write</i>.</li>
         <li>Générez, copiez le jeton et collez-le ci-dessus. Ne le partagez jamais.</li>
       </ol></div>`;
-  if(tab==="infos") return `<p class="help">Ces informations apparaissent en haut de page et dans la section Contact.</p><div class="fgrid">
+  if(tab==="infos") return `<div class="essai-admin ${c.essaiFerme?"off":""}"><div class="fgrid">${field("Masquer le bouton « Cours d’essai » sur tout le site","club.essaiFerme",c.essaiFerme,{type:"checkbox",full:1})}</div>
+    <p class="help" style="margin:6px 0 0">Coché : plus aucun bouton « Cours d’essai » sur le site. Décoché : les boutons reviennent. Pensez à cliquer sur <b>Publier</b>.</p></div>
+  <p class="help">Ces informations apparaissent en haut de page et dans la section Contact.</p><div class="fgrid">
     ${field("Nom du club","club.nom",c.nom)}${field("Saison","saison",d.saison,{ph:"2026-2027"})}
     ${field("Phrase d’accroche","club.accroche",c.accroche,{full:1})}
     ${field("Présentation (une ligne vide = nouveau paragraphe)","club.presentation",c.presentation,{type:"textarea",full:1})}
