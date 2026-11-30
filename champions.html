@@ -55,9 +55,6 @@ h2{font:800 34px var(--fd);text-transform:uppercase;margin:40px 0 14px}
 .ph{position:relative;aspect-ratio:4/3;background:linear-gradient(160deg,#3a2c14,#120f0b);display:grid;place-items:center;overflow:hidden}
 .ph .ini{font:900 92px var(--fd);color:#e0b04a33}
 .ph img{position:absolute;right:-30px;bottom:-40px;width:200px;opacity:.12}
-.ph img.photo{inset:0;right:auto;bottom:auto;width:100%;height:100%;object-fit:cover;object-position:center 25%;opacity:1}
-.ph.has::after{content:"";position:absolute;inset:auto 0 0 0;height:45%;background:linear-gradient(transparent,#000c)}
-.ph .cat,.ph .title{z-index:1}
 .ph .cat{position:absolute;left:12px;top:12px;background:var(--gold);color:var(--ink);font:700 12px var(--fl);letter-spacing:.1em;text-transform:uppercase;border-radius:6px;padding:3px 8px}
 .ph .title{position:absolute;left:12px;bottom:12px;right:12px;font:700 13px var(--fl);letter-spacing:.06em;text-transform:uppercase;color:var(--gold2)}
 .bd{padding:14px 16px 16px}
@@ -88,6 +85,8 @@ footer{padding:24px 0 40px;color:var(--mut);font-size:14px;text-align:center}
 <script>
 const SB_URL="https://omnovkheumrwturqugmk.supabase.co", SB_KEY="sb_publishable_rdk1XMA8H6xt0sX9twQXXA_3MndR78o";
 const app=document.getElementById("app");
+let FERME=false;
+const CTA=()=>FERME?`<a class="btn" href="./#contact">Nous contacter →</a>`:`<a class="btn" href="./#demande">Réserver un cours d’essai →</a>`;
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const MOIS=["Jan","Fév","Mars","Avr","Mai","Juin","Juil","Août","Sept","Oct","Nov","Déc"];
 function saison(){ const d=new Date(), y=d.getMonth()>=8?d.getFullYear():d.getFullYear()-1; return `${y} – ${y+1}`; }
@@ -96,7 +95,7 @@ function lignes(t){ return String(t||"").split(/\n+/).map(x=>x.replace(/^[-•·
 function off(){
   app.innerHTML=`<div class="wrap off"><div class="eb">Bientôt</div><h1 style="font-size:56px">Nos <em>champions</em></h1>
     <p class="lead" style="margin:0 auto 22px">Cette page arrive bientôt. En attendant, découvre le club et viens essayer un cours.</p>
-    <a class="btn" href="./#demande">Réserver un cours d’essai →</a></div>`;
+    ${CTA()}</div>`;
 }
 function page(d){
   const cs=d.combattants||[], evs=d.combats||[];
@@ -106,8 +105,7 @@ function page(d){
       <div class="t"><b>${esc(e.evenement)}</b>${e.lieu?`<span>${esc(e.lieu)}</span>`:""}</div>
       <div class="who">${(e.qui||[]).map(q=>`<span class="chip">${esc(q)}</span>`).join("")}</div></div>`; };
   const carte = c => { const pal=lignes(c.palmares);
-    const photo = /^https:\/\//.test(c.photo||"") ? c.photo : "";
-    return `<article class="f"><div class="ph ${photo?"has":""}">${photo?`<img class="photo" src="${esc(photo)}" alt="${esc(c.prenom)}" loading="lazy">`:`<span class="ini">${esc((c.prenom||"?")[0]+c.initiale)}</span><img src="icon-192.png" alt="">`}
+    return `<article class="f"><div class="ph"><span class="ini">${esc((c.prenom||"?")[0]+c.initiale)}</span><img src="icon-192.png" alt="">
       ${c.categorie?`<span class="cat">${esc(c.categorie)}</span>`:""}${pal[0]?`<span class="title">${esc(pal[0])}</span>`:""}</div>
       <div class="bd"><h3>${esc(c.prenom)} ${esc(c.initiale)}.</h3>${c.groupe?`<div class="grp">${esc(c.groupe)}</div>`:""}
       ${pal.length?`<ul class="pal">${pal.map(p=>`<li>${esc(p)}</li>`).join("")}</ul>`:""}</div></article>`; };
@@ -122,12 +120,13 @@ function page(d){
     ${evs.length?`<h2>Prochains combats</h2><div class="next">${evs.map(ev).join("")}</div>`:""}
     <h2>L’équipe</h2>
     ${cs.length?`<div class="grid">${cs.map(carte).join("")}</div>`:`<div class="empty">L’équipe compétition sera bientôt présentée ici.</div>`}
-    <div class="cta"><div><b>Envie de monter sur le ring ?</b></div><a class="btn" href="./#demande">Réserver un cours d’essai →</a></div>
+    <div class="cta"><div><b>Envie de monter sur le ring ?</b></div>${CTA()}</div>
   </div>`;
 }
 (async()=>{
   try{
     const sb=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:false}});
+    try{ const j=await fetch("donnees.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.ok?r.json():null); FERME=!!(j&&j.club&&j.club.essaiFerme); }catch(_){}
     const {data,error}=await sb.rpc("champions");
     if(error) throw error;
     if(!data||!data.acces) return off();
