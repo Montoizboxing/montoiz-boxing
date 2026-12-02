@@ -76,7 +76,9 @@ input:focus,select:focus{border-color:var(--gold)}
 .tabs button{background:none;border:0;border-bottom:3px solid transparent;padding:10px 14px;cursor:pointer;color:var(--muted);
   font:700 15px var(--f-label);letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}
 .tabs button.on{color:var(--fg);border-color:var(--gold)}
-.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:16px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:16px}
+.stat.acc b span{font-size:.55em;color:var(--muted)}
+.acc-line{margin:-2px 0 12px;padding:8px 12px;border-radius:10px;background:var(--bg);font-size:14px}
 .stat{background:var(--bg-2);border:1px solid var(--line);border-radius:12px;padding:12px}
 .stat b{display:block;font:800 30px/1 var(--f-display)}
 .stat small{color:var(--muted);font:600 12px var(--f-label);letter-spacing:.06em;text-transform:uppercase}
@@ -634,7 +636,7 @@ async function load(){
   if(q.error) return fatal(q.error.message);
   S.adh = q.data || [];
   const opt = (p) => p.then(x=>x.data||[]).catch(()=>[]);
-  const [staff, av, pay, mots, combats, infos, reg, parts, nb] = await Promise.all([
+  const [staff, av, pay, mots, combats, infos, reg, parts, nb, acc] = await Promise.all([
     S.role==="membre" ? Promise.resolve([]) : opt(sb.from("staff").select("*").order("role").order("email")),
     opt(sb.from("avantages").select("*").order("ordre").order("created_at")),
     S.role==="coach" ? Promise.resolve([]) : opt(sb.from("paiements").select("*").order("jour")),
@@ -643,10 +645,11 @@ async function load(){
     opt(sb.from("infos").select("*").order("created_at",{ascending:false})),
     opt(sb.from("reglages").select("*").eq("id",1)),
     opt(sb.from("participations").select("*")),
-    opt(sb.rpc("nb_inscrits"))
+    opt(sb.rpc("nb_inscrits")),
+    S.role==="bureau" ? opt(sb.rpc("acces_adherents")) : Promise.resolve([])
   ]);
   await pushState();
-  Object.assign(S,{staff, avantages:av, pay, mots, combats, infos, reg:reg[0]||{}, parts, nb:Object.fromEntries((nb||[]).map(x=>[x.info_id,Number(x.n)]))});
+  Object.assign(S,{staff, avantages:av, pay, mots, combats, infos, reg:reg[0]||{}, parts, nb:Object.fromEntries((nb||[]).map(x=>[x.info_id,Number(x.n)])), acces:Object.fromEntries((acc||[]).map(x=>[x.email,x]))});
   if(location.hash.startsWith("#chat-")){ C().pending=decodeURIComponent(location.hash.slice(6)); if(isStaff()) S.tab="chat"; else S.mview="chat"; history.replaceState(null,"",location.pathname); }
   render();
   if(isStaff() || S.adh.length) setTimeout(chatInit, 300);
@@ -753,9 +756,17 @@ function kidHTML(a){
 const resPill = r => pill([r==="Victoire"?"ok":r==="Défaite"?"ko":r==="À venir"?"wait":"n", r]);
 
 /* ===== Vue bureau / coach ===== */
+/* ----- Accès à l’espace (bureau) ----- */
+function accesOf(a){
+  const l=[a.email,a.email2].filter(Boolean).map(e=>S.acces?.[String(e).toLowerCase()]).filter(Boolean);
+  if(!l.length) return null;
+  return l.sort((x,y)=>String(y.derniere_connexion).localeCompare(x.derniere_connexion))[0];
+}
+const accesPill = a => { if(!a.email && !a.email2) return pill(["n","Pas d’email"]); const x=accesOf(a); return x ? `<span class="pill ok" title="Dernière connexion le ${fmtDate(x.derniere_connexion)}">✓ Espace activé</span>` : pill(["wait","⏳ Pas encore connecté"]); };
 function filtered(){
   const q = S.q.trim().toLowerCase();
   return S.adh.filter(a => (!S.groupe || a.groupe===S.groupe) &&
+    (!S.accesF || (S.accesF==="oui" ? !!accesOf(a) : S.accesF==="non" ? (!accesOf(a) && (a.email||a.email2)) : (!a.email && !a.email2))) &&
     (!q || [a.nom,a.prenom,a.email,a.email2,a.licence_num].some(v=>String(v||"").toLowerCase().includes(q))));
 }
 const TABS = { adh:["Adhérents","Les <em>adhérents</em>"], infos:["Infos","Les <em>infos</em>"], avantages:["Avantages","Les <em>avantages</em>"], equipe:["Équipe","L’<em>équipe</em>"], club:["Réglages","Les <em>réglages</em>"], chat:["💬 Discussion","La <em>discussion</em>"] };
@@ -781,10 +792,12 @@ function viewStaff(){
       <div class="stat"><b>${nLic}</b><small>Licences OK</small></div>
       <div class="stat"><b>${nCert}</b><small>Certificats manquants</small></div>
       <div class="stat"><b>${nCot}</b><small>Cotisations à régler</small></div>
+      ${isB()?`<div class="stat acc"><b>${all.filter(a=>accesOf(a)).length}<span> / ${all.length}</span></b><small>Espace activé</small></div>`:""}
     </div>
     <div class="tools">
       <input type="search" id="q" placeholder="Rechercher un nom, un email…" value="${esc(S.q)}">
       <select id="grp"><option value="">Tous les groupes</option>${groupes.map(g=>`<option ${S.groupe===g?"selected":""}>${esc(g)}</option>`).join("")}</select>
+      ${isB()?`<select id="accf"><option value="">Accès : tout le monde</option><option value="oui" ${S.accesF==="oui"?"selected":""}>✓ Espace activé</option><option value="non" ${S.accesF==="non"?"selected":""}>⏳ Pas encore connectés</option><option value="sans" ${S.accesF==="sans"?"selected":""}>Sans email</option></select>`:""}
       ${isB()?`<button class="btn" id="add">+ Ajouter</button>`:""}
     </div>
     ${isB()?`<div class="tools2"><button class="btn ghost sm" id="relance">📧 Relancer par email</button><button class="btn ghost sm" id="export">⬇ Export Excel</button></div>`:""}
@@ -797,11 +810,13 @@ function listHTML(list){
   return list.map(a=>{const ag=age(a.naissance);return `<button class="item" data-id="${a.id}">
     <b>${esc(a.nom.toUpperCase())} ${esc(a.prenom)}${a.competiteur?" 🏆":""}</b>
     <span class="meta">${[a.groupe, ag!=null?ag+" ans":null, a.email].filter(Boolean).map(esc).join(" · ")||"—"}</span>
-    <span class="pills">${pill(licStatus(a))}${pill(certStatus(a))}${pill(cotStatus(a))}</span></button>`}).join("");
+    <span class="pills">${isB()?accesPill(a):""}${pill(licStatus(a))}${pill(certStatus(a))}${pill(cotStatus(a))}</span></button>`}).join("");
 }
 
 /* ----- Relances par email ----- */
 const RELANCES = {
+  acces:{ label:"Pas encore connectés à l’espace adhérent", test:a=>(a.email||a.email2)&&!accesOf(a), sujet:"Votre espace adhérent est en ligne",
+    corps:"Bonjour,\n\nVotre espace adhérent Montoiz’ Thaï Khmer Boxing est en ligne ! Vous y retrouvez votre dossier (licence, certificat, cotisation), votre carte de membre et les infos du club.\n\nPremière connexion (1 minute) :\n1. Allez sur https://montoizthaikhmerboxing.fr/espace.html\n2. Cliquez sur « Créer / changer mon mot de passe »\n3. Tapez l’adresse email à laquelle vous recevez ce message\n4. Entrez le code reçu par email (pensez aux spams), puis choisissez votre mot de passe\n\nUn souci ? Répondez simplement à cet email.\n\nSportivement,\nLe bureau de Montoiz’ Thaï Khmer Boxing" },
   cert:{ label:"Certificat médical manquant ou expiré", test:a=>certStatus(a)[0]!=="ok", sujet:"Rappel : certificat médical",
     corps:"Bonjour,\n\nPetit rappel du club : nous n’avons pas encore de certificat médical valide pour votre inscription (saison "+SAISON+").\nMerci de le remettre au coach lors du prochain entraînement.\n\nVous pouvez suivre votre dossier sur votre espace adhérent :\nhttps://montoizthaikhmerboxing.fr/espace.html\n\nSportivement,\nLe bureau de Montoiz’ Thaï Khmer Boxing" },
   cot:{ label:"Cotisation pas entièrement réglée", test:a=>["ko","wait"].includes(cotStatus(a)[0]), sujet:"Rappel : cotisation",
@@ -872,6 +887,7 @@ function sheetHTML(){
       <label class="f"><span>2e email (parent 2)</span><input type="email" name="email2" value="${v("email2")}" ${dis}></label>
       <label class="f"><span>Téléphone</span><input type="tel" name="telephone" value="${v("telephone")}" ${dis}></label>
       <p class="note" style="margin-top:-6px">Ces emails permettent de se connecter à l’espace adhérent et de voir ce dossier.</p>
+      ${!isNew&&isB()?`<p class="acc-line">${(()=>{const x=accesOf(a);return x?`✅ <b>Espace activé</b> · dernière connexion le ${fmtDate(x.derniere_connexion)}${x.mot_de_passe?"":" · pas encore de mot de passe"}`:(a.email||a.email2)?"⏳ <b>Pas encore connecté</b> à l’espace adhérent":"Aucun email : pas d’accès à l’espace adhérent"})()}</p>`:""}
     </fieldset>
     <fieldset><legend>Contact d’urgence</legend>
       <div class="two">
@@ -1619,6 +1635,7 @@ document.addEventListener("input", e=>{
 document.addEventListener("change", e=>{
   const t=e.target;
   if(t.id==="grp"){ S.groupe=t.value; if(S.relance) render(); else document.getElementById("list").innerHTML=listHTML(filtered()); }
+  if(t.id==="accf"){ S.accesF=t.value; document.getElementById("list").innerHTML=listHTML(filtered()); }
   if(t.id==="rel-type"){ S.relance={type:t.value}; render(); }
   if(t.dataset.res){ setRes(t.dataset.res, t.value); }
   if(t.dataset.champ){ setChampion(t.dataset.champ, t.checked, t); }
