@@ -1,6 +1,6 @@
 {
   "saison": "2026-2027",
-  "maj": "2026-11-23",
+  "maj": "2026-12-02",
   "club": {
     "nom": "Montoiz’ Thaï Khmer Boxing",
     "accroche": "Boxe thaï, boxe khmère et boxes d’Asie du Sud-Est à Montoison, pour les enfants comme pour les adultes.",
@@ -54,6 +54,16 @@
       "fin": "19:30",
       "cours": "",
       "public": "Enfants",
+      "coach": "",
+      "exemple": false
+    },
+    {
+      "id": "y3xbp59",
+      "jour": 1,
+      "debut": "19:00",
+      "fin": "21:00",
+      "cours": "",
+      "public": "Adultes",
       "coach": "",
       "exemple": false
     }
