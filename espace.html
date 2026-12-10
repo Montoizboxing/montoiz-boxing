@@ -924,6 +924,7 @@ function sheetHTML(){
     <fieldset><legend>Compétition</legend>
       <label class="check"><input type="checkbox" name="competiteur" ${a.competiteur?"checked":""} ${dis}> Compétiteur</label>
       <label class="check"><input type="checkbox" name="champion_public" ${a.champion_public?"checked":""} ${dis}> Afficher sur la page publique « Nos champions » ${a.droit_image!==true?`<small class="note">(il faut aussi le droit à l’image accepté)</small>`:""}</label>
+      <label class="check"><input type="checkbox" name="selection_mondial" ${a.selection_mondial?"checked":""} ${dis}> Sélectionné(e) aux championnats du monde <small class="note">(prénom affiché dans le bandeau de la page champions)</small></label>
       ${!isNew&&isB()?`<div class="photo-f">
         <div class="photo-prev">${a.photo_champion?`<img src="${esc(a.photo_champion)}" alt="">`:`<span>📷</span>`}</div>
         <div><b>Photo pour la page « Nos champions »</b><small class="note">Photo en tenue, buste ou en garde. Après le choix de la photo, tu la cadres toi-même (zoom + glisser).</small>
@@ -980,6 +981,7 @@ async function saveAdh(form){
   o.licence_ok = f.get("licence_ok")==="on";
   o.competiteur = f.get("competiteur")==="on";
   o.champion_public = o.competiteur && f.get("champion_public")==="on";
+  o.selection_mondial = o.competiteur && f.get("selection_mondial")==="on";
   o.cotisation_due = Number(f.get("cotisation_due"))||0;
   const di = f.get("droit_image"); o.droit_image = di==="" ? null : di==="1";
   const box = document.getElementById("sheet-msg");
@@ -1236,6 +1238,39 @@ async function toggleChampions(btn){
   S.reg=data; render(); toast(v?"Page « Nos champions » en ligne 🏆":"Page retirée du site");
 }
 
+/* ===== Bandeau championnats du monde (page champions) ===== */
+const MONDIAL_DEF={actif:false,badge:"Équipe de France WMO",titre:"Championnats du monde de Muay Thaï",lieu:"Bangkok, Thaïlande",periode:"Mars 2027",depart:"2027-03-08",texte:"",lien_soutien:"",lien_partenaire:""};
+function mondialCard(){
+  const M={...MONDIAL_DEF,...(S.reg?.mondial||{})}, v=k=>esc(M[k]??"");
+  const sel=S.adh.filter(a=>a.selection_mondial);
+  return `<form class="card" id="f-mondial" style="margin-bottom:18px"><h2>🇹🇭 Bandeau « Championnats du monde »</h2>
+    <p style="margin:-4px 0 10px">${M.actif?pill(["ok","Affiché en haut de la page champions"]):pill(["n","Masqué"])}</p>
+    <label class="check"><input type="checkbox" name="actif" ${M.actif?"checked":""}> Afficher le bandeau sur la page « Nos champions »</label>
+    <div class="two">
+      <label class="f"><span>Badge</span><input type="text" name="badge" value="${v("badge")}"></label>
+      <label class="f"><span>Titre</span><input type="text" name="titre" value="${v("titre")}"></label>
+      <label class="f"><span>Lieu</span><input type="text" name="lieu" value="${v("lieu")}"></label>
+      <label class="f"><span>Période affichée</span><input type="text" name="periode" value="${v("periode")}"></label>
+      <label class="f"><span>Date de départ (compte à rebours)</span><input type="date" name="depart" value="${v("depart")}"></label>
+    </div>
+    <label class="f"><span>Texte (laisser vide = texte automatique)</span><textarea name="texte" rows="2" maxlength="300" placeholder="Ex : 3 combattants du club sélectionnés pour défendre les couleurs de la France au pays du Muay Thaï.">${v("texte")}</textarea></label>
+    <div class="two">
+      <label class="f"><span>Lien bouton « Soutenir l’équipe » (cagnotte)</span><input type="url" name="lien_soutien" placeholder="https://www.helloasso.com/…" value="${v("lien_soutien")}"></label>
+      <label class="f"><span>Lien bouton « Devenir partenaire »</span><input type="url" name="lien_partenaire" placeholder="https://… (dossier de partenariat)" value="${v("lien_partenaire")}"></label>
+    </div>
+    <p class="note">Sélectionnés : <b>${sel.length?sel.map(a=>esc(a.prenom)).join(", "):"aucun"}</b>. Coche « Sélectionné(e) aux championnats du monde » dans la fiche des combattants. Un bouton sans lien n’apparaît pas.</p>
+    <button class="btn">Enregistrer le bandeau</button><div id="mondial-msg"></div></form>`;
+}
+async function saveMondial(form){
+  const f=new FormData(form), o={actif:f.get("actif")==="on"};
+  for(const k of ["badge","titre","lieu","periode","depart","texte","lien_soutien","lien_partenaire"]) o[k]=String(f.get(k)||"").trim();
+  const box=document.getElementById("mondial-msg");
+  for(const k of ["lien_soutien","lien_partenaire"]) if(o[k] && !safeUrl(o[k])){ box.innerHTML=`<p class="msg err">Les liens doivent commencer par https://</p>`; return; }
+  const { data, error } = await sb.from("reglages").update({ mondial:o }).eq("id",1).select().single();
+  if(error){ box.innerHTML=`<p class="msg err">${esc(error.message)}</p>`; return; }
+  S.reg=data; render(); toast(o.actif?"Bandeau affiché 🇹🇭":"Bandeau enregistré (masqué)");
+}
+
 /* ===== Réglages (bureau) ===== */
 function viewClub(){
   const R=S.reg||{}, v=k=>esc(R[k]??"");
@@ -1255,6 +1290,7 @@ function viewClub(){
         <button class="btn ${on?"danger":""}" id="champ-toggle">${on?"Retirer du site":"Mettre en ligne"}</button>
       </div>
       <p class="note">Hors ligne, le lien « Champions » n’apparaît pas sur le site et la page affiche « Bientôt ». Prépare les fiches (catégorie, palmarès, combats à venir), vérifie l’aperçu, puis mets en ligne.</p></div>
+    ${mondialCard()}
     <div class="card" style="margin-bottom:18px"><h2>💾 Sauvegarde</h2>
       <p class="note" style="margin-top:-4px">Télécharge une copie complète de l’espace adhérents (dossiers, paiements, messages, combats, infos…). À faire <b>une fois par mois</b> et après les inscriptions de septembre. Range le fichier dans le Google Drive du club.</p>
       <p class="note">Dernière sauvegarde : <b>${R.derniere_sauvegarde?`${fmtDate(R.derniere_sauvegarde)} (il y a ${j} jour${j>1?"s":""})`:"jamais"}</b></p>
@@ -1657,6 +1693,7 @@ document.addEventListener("submit", e=>{
   if(id==="f-comb") addComb(F);
   if(id==="f-info") addInfo(F);
   if(id==="f-club") saveClub(F);
+  if(id==="f-mondial") saveMondial(F);
 });
 document.addEventListener("click", e=>{
   const t=e.target.closest("button,a"); if(!t) return;
