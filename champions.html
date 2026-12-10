@@ -68,6 +68,20 @@ h2{font:800 34px var(--fd);text-transform:uppercase;margin:40px 0 14px}
 .pal li::before{content:"🏆"}
 .bd .txt{margin:10px 0 0;font-size:15px;line-height:1.5;color:var(--fg);white-space:pre-line}
 .empty{padding:28px;text-align:center;color:var(--mut);border:1px dashed var(--line);border-radius:14px}
+.wm{margin:26px 0 0;border:1px solid var(--gold);border-radius:16px;padding:20px 22px;background:#1c160d;display:grid;gap:14px}
+.wm .top{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;align-items:flex-start}
+.wm .bdg{display:inline-block;background:var(--gold);color:var(--ink);font:700 12px var(--fl);letter-spacing:.1em;text-transform:uppercase;border-radius:6px;padding:3px 10px}
+.wm h3{margin:10px 0 0;font:900 30px/1.05 var(--fd);text-transform:uppercase}
+.wm .where{color:var(--gold2);margin-top:6px;font-weight:600}
+.wm p{color:var(--mut);margin:8px 0 0;font-size:15px}
+.wm .who{display:flex;gap:8px;flex-wrap:wrap}
+.wm .who span{border:1px solid var(--line);border-radius:20px;padding:3px 12px;font-size:14px}
+.wm .cd{text-align:center;border:1px solid var(--line);border-radius:12px;padding:10px 18px;min-width:110px}
+.wm .cd small{display:block;color:var(--mut);font-size:12px}
+.wm .cd b{display:block;font:900 38px/1.1 var(--fd);color:var(--gold)}
+.wm .acts{display:flex;gap:10px;flex-wrap:wrap}
+.wm .acts a{border-radius:10px;padding:10px 16px;font-weight:700;text-decoration:none;border:1px solid var(--line);color:var(--fg)}
+.wm .acts a.pri{background:var(--gold);border-color:var(--gold);color:var(--ink)}
 .cta{margin:40px 0 50px;padding:22px;border-radius:16px;border:1px solid var(--line);background:var(--bg2);display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
 .cta b{font:800 26px var(--fd);text-transform:uppercase}
 .btn{display:inline-block;background:var(--gold);color:var(--ink);font:700 15px var(--fl);letter-spacing:.08em;text-transform:uppercase;padding:12px 18px;border-radius:10px;text-decoration:none}
@@ -101,6 +115,27 @@ function off(){
     <p class="lead" style="margin:0 auto 22px">Cette page arrive bientôt. En attendant, découvre le club et viens essayer un cours.</p>
     ${CTA()}</div>`;
 }
+const okUrl=u=>/^https:\/\/[^\s"'<>]+$/i.test(String(u||"").trim())?String(u).trim():"";
+function bandeau(d){
+  const M=d.mondial||{}; if(!M.actif) return "";
+  const sel=(d.combattants||[]).filter(c=>c.mondial), n=sel.length;
+  let cd="";
+  if(M.depart){ const t=new Date(M.depart+"T00:00:00"), now=new Date(); now.setHours(0,0,0,0);
+    const j=Math.round((t-now)/86400000);
+    cd = j>0?`<div class="cd"><small>Départ dans</small><b>J-${j}</b><small>jour${j>1?"s":""}</small></div>`
+       : j===0?`<div class="cd"><small>Aujourd’hui</small><b>Jour J</b><small>On s’envole !</small></div>`
+       : `<div class="cd"><small>En ce moment</small><b>🇹🇭</b><small>en Thaïlande</small></div>`; }
+  const txt = M.texte || (n?`${n} combattant${n>1?"s":""} du club sélectionné${n>1?"s":""} pour défendre les couleurs de la France au pays du Muay Thaï.`:"");
+  const s1=okUrl(M.lien_soutien), s2=okUrl(M.lien_partenaire);
+  return `<section class="wm" aria-label="Championnats du monde"><div class="top"><div>
+      ${M.badge?`<span class="bdg">${esc(M.badge)}</span>`:""}
+      <h3>${esc(M.titre||"Championnats du monde")}</h3>
+      <div class="where">${[M.lieu&&("📍 "+esc(M.lieu)),M.periode&&("📅 "+esc(M.periode))].filter(Boolean).join(" · ")}</div>
+      ${txt?`<p>${esc(txt)}</p>`:""}</div>${cd}</div>
+    ${n?`<div class="who">${sel.map(c=>`<span>${esc(c.prenom)}</span>`).join("")}</div>`:""}
+    ${s1||s2?`<div class="acts">${s1?`<a class="pri" href="${esc(s1)}" target="_blank" rel="noopener">Soutenir l’équipe →</a>`:""}${s2?`<a href="${esc(s2)}" target="_blank" rel="noopener">Devenir partenaire</a>`:""}</div>`:""}
+  </section>`;
+}
 function page(d){
   const cs=d.combattants||[], evs=d.combats||[];
   const titres=cs.reduce((n,c)=>n+lignes(c.palmares).length,0);
@@ -123,8 +158,9 @@ function page(d){
     <div class="kpis"><div class="kpi"><b>${cs.length}</b><small>Combattant${cs.length>1?"s":""}</small></div><div class="kpi"><b>${titres}</b><small>Titres &amp; podiums</small></div><div class="kpi"><b>${evs.length}</b><small>Gala${evs.length>1?"s":""} à venir</small></div></div>
   </div></section>
   <div class="wrap">
+    ${bandeau(d)}
     ${evs.length?`<h2>Prochains combats</h2><div class="next">${evs.map(ev).join("")}</div>`:""}
-    <h2>L’équipe</h2>
+    <h2>Nos champions</h2>
     ${cs.length?`<div class="grid">${cs.map(carte).join("")}</div>`:`<div class="empty">L’équipe compétition sera bientôt présentée ici.</div>`}
     <div class="cta"><div><b>Envie de monter sur le ring ?</b></div>${CTA()}</div>
   </div>`;
