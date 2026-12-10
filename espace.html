@@ -174,6 +174,16 @@ textarea:focus{border-color:var(--gold)}
 .photo-f small{display:block}
 .photo-prev{width:96px;aspect-ratio:4/3;flex:none;border-radius:10px;overflow:hidden;background:var(--bg-3);display:grid;place-items:center;font-size:28px}
 .photo-prev img{width:100%;height:100%;object-fit:cover;object-position:center 25%}
+.crop-bg{position:fixed;inset:0;z-index:200;background:#000c;display:grid;place-items:center;padding:16px}
+.crop{background:var(--bg-2);border:1px solid var(--line);border-radius:16px;padding:16px;width:min(560px,100%);display:grid;gap:12px}
+.crop h3{margin:0;font-size:18px}
+.crop-frame{position:relative;width:100%;aspect-ratio:4/3;overflow:hidden;border-radius:12px;background:#000;touch-action:none;cursor:grab;user-select:none}
+.crop-frame.drag{cursor:grabbing}
+.crop-frame img{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;pointer-events:none}
+.crop-frame::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,transparent 55%,#0008);box-shadow:inset 0 0 0 2px #e0b04a88}
+.crop-zoom{display:flex;align-items:center;gap:10px}
+.crop-zoom input{flex:1;accent-color:var(--gold)}
+.crop-acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .champ-row.dis{opacity:.6;cursor:not-allowed}
 .tabs button span{color:var(--gold)}
 .chat-wrap{max-width:720px}
@@ -915,10 +925,10 @@ function sheetHTML(){
       <label class="check"><input type="checkbox" name="champion_public" ${a.champion_public?"checked":""} ${dis}> Afficher sur la page publique « Nos champions » ${a.droit_image!==true?`<small class="note">(il faut aussi le droit à l’image accepté)</small>`:""}</label>
       ${!isNew&&isB()?`<div class="photo-f">
         <div class="photo-prev">${a.photo_champion?`<img src="${esc(a.photo_champion)}" alt="">`:`<span>📷</span>`}</div>
-        <div><b>Photo pour la page « Nos champions »</b><small class="note">Photo en tenue, cadrée buste ou en garde. Elle est réduite automatiquement.</small>
+        <div><b>Photo pour la page « Nos champions »</b><small class="note">Photo en tenue, buste ou en garde. Après le choix de la photo, tu la cadres toi-même (zoom + glisser).</small>
           <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
             <label class="btn ghost sm" style="cursor:pointer">${a.photo_champion?"Changer la photo":"Ajouter une photo"}<input type="file" accept="image/*" data-photo="${a.id}" hidden></label>
-            ${a.photo_champion?`<button type="button" class="btn danger sm" data-delphoto="${a.id}">Retirer</button>`:""}
+            ${a.photo_champion?`<button type="button" class="btn ghost sm" data-recadre="${a.id}">Recadrer</button><button type="button" class="btn danger sm" data-delphoto="${a.id}">Retirer</button>`:""}
           </div></div></div>`:""}
       <label class="f"><span>Catégorie de poids</span><input type="text" name="categorie_poids" placeholder="Ex : -67 kg, Junior" value="${v("categorie_poids")}" ${dis}></label>
       <label class="f"><span>Palmarès</span><textarea name="palmares" rows="3" placeholder="Ex : Champion de France 2025 (classe B)" ${dis}>${v("palmares")}</textarea></label>
@@ -1119,22 +1129,81 @@ function reduireImage(file, max=1200){
   });
 }
 const cheminPhoto = u => { const m=String(u||"").split("/champions/"); return m.length>1 ? decodeURIComponent(m.pop().split("?")[0]) : null; };
+/* Outil de cadrage : renvoie un JPEG 1200×900 (format des cartes champions) ou null si annulé */
+function cadrer(src){
+  return new Promise((ok,ko)=>{
+    const img=new Image(); img.crossOrigin="anonymous";
+    img.onerror=()=>ko(new Error("Format d’image non reconnu (essaie une photo JPG ou PNG)"));
+    img.onload=()=>{
+      const bg=document.createElement("div"); bg.className="crop-bg";
+      bg.innerHTML=`<div class="crop" role="dialog" aria-label="Cadrer la photo"><h3>Cadrer la photo</h3>
+        <div class="crop-frame" id="cf"></div>
+        <div class="crop-zoom"><span>➖</span><input type="range" id="cz" min="1" max="4" step="0.01" value="1" aria-label="Zoom"><span>➕</span></div>
+        <small class="note">Glisse la photo pour la placer, zoome avec la barre (ou la molette, ou en pinçant sur téléphone). Ce qui est dans le cadre apparaîtra sur la carte du champion.</small>
+        <div class="crop-acts"><button type="button" class="btn ghost" id="cx">Annuler</button><button type="button" class="btn" id="cok">Valider le cadrage</button></div></div>`;
+      document.body.appendChild(bg);
+      const fr=bg.querySelector("#cf"), zr=bg.querySelector("#cz"); fr.appendChild(img);
+      const nw=img.naturalWidth, nh=img.naturalHeight;
+      let W=0,H=0,base=1,z=1,x=0,y=0;
+      const sc=()=>base*z;
+      const clamp=()=>{ const s=sc(); x=Math.min(0,Math.max(W-nw*s,x)); y=Math.min(0,Math.max(H-nh*s,y)); };
+      const draw=()=>{ clamp(); img.style.transform=`translate(${x}px,${y}px) scale(${sc()})`; };
+      const zoomTo=(nz,cx=W/2,cy=H/2)=>{ nz=Math.min(4,Math.max(1,nz)); const s0=sc(); z=nz; const s1=sc();
+        x=cx-(cx-x)*s1/s0; y=cy-(cy-y)*s1/s0; zr.value=z; draw(); };
+      const init=()=>{ const r=fr.getBoundingClientRect(); const first=!W, s0=sc(); W=r.width; H=r.height; base=Math.max(W/nw,H/nh);
+        if(first){ x=(W-nw*base)/2; y=(H-nh*base)*0.25; } else { x*=sc()/s0; y*=sc()/s0; } draw(); };
+      requestAnimationFrame(init);
+      const onRs=()=>init(); window.addEventListener("resize",onRs);
+      const pts=new Map(); let last=null, pinch=null;
+      fr.addEventListener("pointerdown",e=>{ fr.setPointerCapture(e.pointerId); pts.set(e.pointerId,{x:e.clientX,y:e.clientY}); fr.classList.add("drag");
+        if(pts.size===2){ const [a,b]=[...pts.values()]; pinch={d:Math.hypot(a.x-b.x,a.y-b.y)||1,z}; last=null; } else last={x:e.clientX,y:e.clientY}; });
+      fr.addEventListener("pointermove",e=>{ if(!pts.has(e.pointerId)) return; pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+        if(pts.size===2&&pinch){ const [a,b]=[...pts.values()], r=fr.getBoundingClientRect();
+          zoomTo(pinch.z*Math.hypot(a.x-b.x,a.y-b.y)/pinch.d,(a.x+b.x)/2-r.left,(a.y+b.y)/2-r.top); }
+        else if(last){ x+=e.clientX-last.x; y+=e.clientY-last.y; last={x:e.clientX,y:e.clientY}; draw(); } });
+      const up=e=>{ pts.delete(e.pointerId); if(pts.size<2) pinch=null; if(!pts.size){ last=null; fr.classList.remove("drag"); }
+        else { const p=[...pts.values()][0]; last={x:p.x,y:p.y}; } };
+      fr.addEventListener("pointerup",up); fr.addEventListener("pointercancel",up);
+      fr.addEventListener("wheel",e=>{ e.preventDefault(); const r=fr.getBoundingClientRect(); zoomTo(z*(e.deltaY<0?1.08:1/1.08),e.clientX-r.left,e.clientY-r.top); },{passive:false});
+      zr.addEventListener("input",()=>zoomTo(Number(zr.value)));
+      const close=()=>{ window.removeEventListener("resize",onRs); bg.remove(); };
+      bg.querySelector("#cx").onclick=()=>{ close(); ok(null); };
+      bg.addEventListener("click",e=>{ if(e.target===bg){ close(); ok(null); } });
+      bg.querySelector("#cok").onclick=()=>{
+        const s=sc(), c=document.createElement("canvas"); c.width=1200; c.height=900;
+        const g=c.getContext("2d"); g.imageSmoothingQuality="high";
+        g.drawImage(img,-x/s,-y/s,W/s,H/s,0,0,1200,900);
+        try{ c.toBlob(b=>{ close(); b?ok(b):ko(new Error("conversion")); },"image/jpeg",0.88); }
+        catch(err){ close(); ko(new Error("impossible de lire cette photo, renvoie-la depuis ton appareil")); }
+      };
+    };
+    img.src=src;
+  });
+}
+async function envoyerPhoto(id, blob){
+  toast("Envoi de la photo…");
+  const path = `${id}-${Date.now()}.jpg`;
+  const up = await sb.storage.from("champions").upload(path, blob, { contentType:"image/jpeg", upsert:true });
+  if(up.error) throw up.error;
+  const url = sb.storage.from("champions").getPublicUrl(path).data.publicUrl;
+  const old = cheminPhoto(S.adh.find(a=>a.id===id)?.photo_champion);
+  const { data, error } = await sb.from("adherents").update({ photo_champion:url }).eq("id",id).select().single();
+  if(error) throw error;
+  if(old) sb.storage.from("champions").remove([old]);
+  const i=S.adh.findIndex(a=>a.id===id); if(i>=0) S.adh[i]=data; if(S.edit?.id===id) S.edit={...S.edit, photo_champion:url};
+  render(); toast("Photo enregistrée 📷");
+}
 async function setPhoto(id, file){
   if(!file) return;
-  toast("Envoi de la photo…");
-  try{
-    const blob = await reduireImage(file);
-    const path = `${id}-${Date.now()}.jpg`;
-    const up = await sb.storage.from("champions").upload(path, blob, { contentType:"image/jpeg", upsert:true });
-    if(up.error) throw up.error;
-    const url = sb.storage.from("champions").getPublicUrl(path).data.publicUrl;
-    const old = cheminPhoto(S.adh.find(a=>a.id===id)?.photo_champion);
-    const { data, error } = await sb.from("adherents").update({ photo_champion:url }).eq("id",id).select().single();
-    if(error) throw error;
-    if(old) sb.storage.from("champions").remove([old]);
-    const i=S.adh.findIndex(a=>a.id===id); if(i>=0) S.adh[i]=data; if(S.edit?.id===id) S.edit={...S.edit, photo_champion:url};
-    render(); toast("Photo enregistrée 📷");
-  }catch(e){ toast("Photo non enregistrée : "+(e.message||e)); }
+  const src=URL.createObjectURL(file);
+  try{ const blob=await cadrer(src); if(blob) await envoyerPhoto(id, blob); }
+  catch(e){ toast("Photo non enregistrée : "+(e.message||e)); }
+  finally{ URL.revokeObjectURL(src); }
+}
+async function recadrer(id){
+  const u=S.adh.find(a=>a.id===id)?.photo_champion; if(!u) return;
+  try{ const blob=await cadrer(u+(u.includes("?")?"&":"?")+"v="+Date.now()); if(blob) await envoyerPhoto(id, blob); }
+  catch(e){ toast("Recadrage impossible : "+(e.message||e)); }
 }
 async function delPhoto(id){
   const old = cheminPhoto(S.adh.find(a=>a.id===id)?.photo_champion);
@@ -1601,6 +1670,7 @@ document.addEventListener("click", e=>{
   if(t.id==="backup"){ sauvegarde(t); }
   if(t.id==="champ-toggle"){ toggleChampions(t); }
   if(d.delphoto){ delPhoto(d.delphoto); }
+  if(d.recadre){ recadrer(d.recadre); }
   if(d.part){ togglePart(d.part, d.adh, t); }
   if(t.id==="card-back"){ S.card=null; render(); }
   if(d.delav){ delAv(d.delav); }
