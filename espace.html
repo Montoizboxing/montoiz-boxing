@@ -744,6 +744,7 @@ function kidHTML(a){
       ${passes.length?`<div><span>Bilan</span><b>${passes.filter(c=>c.resultat==="Victoire").length} V · ${passes.filter(c=>c.resultat==="Défaite").length} D · ${passes.filter(c=>c.resultat==="Nul").length} N</b></div>`:""}</div>
       ${avenir.length?`<p class="lbl">Prochains combats</p>${avenir.map(c=>`<div class="fight up"><b>${c.jour?fmtDate(c.jour):"Date à venir"}</b><span>${esc(c.evenement)}${c.lieu?` · ${esc(c.lieu)}`:""}</span></div>`).join("")}`:""}
       ${passes.length?`<p class="lbl">Derniers résultats</p>${passes.slice(0,5).map(c=>`<div class="fight"><b>${c.jour?fmtDate(c.jour):""}</b><span>${esc(c.evenement)}</span>${resPill(c.resultat)}</div>`).join("")}`:""}
+      ${a.presentation?`<p class="lbl">Présentation</p><p class="note">${nl2br(a.presentation)}</p>`:""}
       ${a.palmares?`<p class="lbl">Palmarès</p><p class="note">${nl2br(a.palmares)}</p>`:""}
     </div>`:""}
     <div class="kid-acts">
@@ -816,7 +817,7 @@ function listHTML(list){
 /* ----- Relances par email ----- */
 const RELANCES = {
   acces:{ label:"Pas encore connectés à l’espace adhérent", test:a=>(a.email||a.email2)&&!accesOf(a), sujet:"Votre espace adhérent est en ligne",
-    corps:"Bonjour,\n\nVotre espace adhérent Montoiz’ Thaï Khmer Boxing est en ligne ! Vous y retrouvez votre dossier (licence, certificat, cotisation), votre carte de membre et les infos du club.\n\nPremière connexion (1 minute) :\n1. Allez sur https://montoizthaikhmerboxing.fr/espace.html\n2. Cliquez sur « Créer / changer mon mot de passe »\n3. Tapez l’adresse email à laquelle vous recevez ce message\n4. Entrez le code reçu par email (pensez aux spams), puis choisissez votre mot de passe\n\nUn souci ? Répondez simplement à cet email.\n\nSportivement,\nLe bureau de Montoiz’ Thaï Khmer Boxing" },
+    corps:"Bonjour,\n\nVotre espace adhérent Montoiz’ Thaï Khmer Boxing est en ligne ! Vous y retrouvez votre dossier (licence, certificat, cotisation), votre carte de membre et les infos du club.\n\nPremière connexion (1 minute) :\n1. Allez sur https://montoizthaikhmerboxing.fr/espace.html\n2. Cliquez sur « Créer / changer mon mot de passe »\n3. Tapez l’adresse email à laquelle vous recevez ce message\n4. Entrez le code reçu par email (pensez aux spams), puis choisissez votre mot de passe\n\n📲 Installer l’appli sur votre téléphone (gratuit, sans passer par un store) :\n• Android (Chrome) : ouvrez montoizthaikhmerboxing.fr, appuyez sur le menu ⋮ en haut à droite → « Installer l’application » (ou « Ajouter à l’écran d’accueil ») → Installer.\n• iPhone (Safari) : ouvrez montoizthaikhmerboxing.fr, appuyez sur le bouton Partager (carré avec une flèche) → « Sur l’écran d’accueil » → Ajouter.\nL’icône du club apparaît alors sur votre téléphone, comme une vraie appli.\n\n🔔 Ensuite, dans votre espace, appuyez sur « Activer les notifications » pour être prévenu des infos du club.\n\nUn souci ? Répondez simplement à cet email.\n\nSportivement,\nLe bureau de Montoiz’ Thaï Khmer Boxing" },
   cert:{ label:"Certificat médical manquant ou expiré", test:a=>certStatus(a)[0]!=="ok", sujet:"Rappel : certificat médical",
     corps:"Bonjour,\n\nPetit rappel du club : nous n’avons pas encore de certificat médical valide pour votre inscription (saison "+SAISON+").\nMerci de le remettre au coach lors du prochain entraînement.\n\nVous pouvez suivre votre dossier sur votre espace adhérent :\nhttps://montoizthaikhmerboxing.fr/espace.html\n\nSportivement,\nLe bureau de Montoiz’ Thaï Khmer Boxing" },
   cot:{ label:"Cotisation pas entièrement réglée", test:a=>["ko","wait"].includes(cotStatus(a)[0]), sujet:"Rappel : cotisation",
@@ -921,6 +922,7 @@ function sheetHTML(){
           </div></div></div>`:""}
       <label class="f"><span>Catégorie de poids</span><input type="text" name="categorie_poids" placeholder="Ex : -67 kg, Junior" value="${v("categorie_poids")}" ${dis}></label>
       <label class="f"><span>Palmarès</span><textarea name="palmares" rows="3" placeholder="Ex : Champion de France 2025 (classe B)" ${dis}>${v("palmares")}</textarea></label>
+      <label class="f"><span>Texte de présentation <small class="note">(page « Nos champions », 400 caractères max)</small></span><textarea name="presentation" rows="4" maxlength="400" placeholder="Ex : Arrivé au club à 12 ans, Lucas est un puncheur au mental d’acier. Objectif 2027 : le titre mondial en Thaïlande." ${dis}>${v("presentation")}</textarea></label>
     </fieldset>
     <div id="sheet-msg"></div>
     ${ro?"":`<div class="acts">
@@ -963,7 +965,7 @@ function extrasHTML(a){
 
 async function saveAdh(form){
   const f = new FormData(form), o = {};
-  for(const k of ["nom","prenom","naissance","groupe","email","email2","telephone","licence_num","certificat_date","categorie_poids","palmares","urgence_nom","urgence_tel"]) o[k] = (f.get(k)||"").toString().trim() || null;
+  for(const k of ["nom","prenom","naissance","groupe","email","email2","telephone","licence_num","certificat_date","categorie_poids","palmares","presentation","urgence_nom","urgence_tel"]) o[k] = (f.get(k)||"").toString().trim() || null;
   o.licence_ok = f.get("licence_ok")==="on";
   o.competiteur = f.get("competiteur")==="on";
   o.champion_public = o.competiteur && f.get("champion_public")==="on";
