@@ -180,6 +180,7 @@ textarea:focus{border-color:var(--gold)}
 .crop-frame{position:relative;width:100%;aspect-ratio:4/3;overflow:hidden;border-radius:12px;background:#000;touch-action:none;cursor:grab;user-select:none}
 .crop-frame.drag{cursor:grabbing}
 .crop-frame img{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;pointer-events:none}
+.crop-frame img.blur{inset:0;width:100%;height:100%;object-fit:cover;transform:scale(1.15);filter:blur(18px) brightness(.55)}
 .crop-frame::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(180deg,transparent 55%,#0008);box-shadow:inset 0 0 0 2px #e0b04a88}
 .crop-zoom{display:flex;align-items:center;gap:10px}
 .crop-zoom input{flex:1;accent-color:var(--gold)}
@@ -1138,19 +1139,20 @@ function cadrer(src){
       const bg=document.createElement("div"); bg.className="crop-bg";
       bg.innerHTML=`<div class="crop" role="dialog" aria-label="Cadrer la photo"><h3>Cadrer la photo</h3>
         <div class="crop-frame" id="cf"></div>
-        <div class="crop-zoom"><span>➖</span><input type="range" id="cz" min="1" max="4" step="0.01" value="1" aria-label="Zoom"><span>➕</span></div>
-        <small class="note">Glisse la photo pour la placer, zoome avec la barre (ou la molette, ou en pinçant sur téléphone). Ce qui est dans le cadre apparaîtra sur la carte du champion.</small>
+        <div class="crop-zoom"><button type="button" class="btn ghost sm" id="czm" aria-label="Dézoomer">➖</button><input type="range" id="cz" min="0.3" max="4" step="0.01" value="1" aria-label="Zoom"><button type="button" class="btn ghost sm" id="czp" aria-label="Zoomer">➕</button></div>
+        <small class="note">Glisse la photo pour la placer. Zoome ou dézoome avec ➖ ➕, la barre, la molette ou en pinçant sur téléphone. En dézoomant, les bords vides sont remplis par un fond flou. Ce qui est dans le cadre apparaîtra sur la carte du champion.</small>
         <div class="crop-acts"><button type="button" class="btn ghost" id="cx">Annuler</button><button type="button" class="btn" id="cok">Valider le cadrage</button></div></div>`;
       document.body.appendChild(bg);
-      const fr=bg.querySelector("#cf"), zr=bg.querySelector("#cz"); fr.appendChild(img);
+      const fr=bg.querySelector("#cf"), zr=bg.querySelector("#cz"); const bl=new Image(); bl.className="blur"; bl.alt=""; bl.src=img.src; fr.appendChild(bl); fr.appendChild(img);
       const nw=img.naturalWidth, nh=img.naturalHeight;
-      let W=0,H=0,base=1,z=1,x=0,y=0;
+      let W=0,H=0,base=1,z=1,x=0,y=0,minZ=1;
       const sc=()=>base*z;
-      const clamp=()=>{ const s=sc(); x=Math.min(0,Math.max(W-nw*s,x)); y=Math.min(0,Math.max(H-nh*s,y)); };
+      const lim=(v,a,b)=>Math.min(Math.max(a,b),Math.max(Math.min(a,b),v));
+      const clamp=()=>{ const s=sc(); x=lim(x,0,W-nw*s); y=lim(y,0,H-nh*s); };
       const draw=()=>{ clamp(); img.style.transform=`translate(${x}px,${y}px) scale(${sc()})`; };
-      const zoomTo=(nz,cx=W/2,cy=H/2)=>{ nz=Math.min(4,Math.max(1,nz)); const s0=sc(); z=nz; const s1=sc();
+      const zoomTo=(nz,cx=W/2,cy=H/2)=>{ nz=Math.min(4,Math.max(minZ,nz)); const s0=sc(); z=nz; const s1=sc();
         x=cx-(cx-x)*s1/s0; y=cy-(cy-y)*s1/s0; zr.value=z; draw(); };
-      const init=()=>{ const r=fr.getBoundingClientRect(); const first=!W, s0=sc(); W=r.width; H=r.height; base=Math.max(W/nw,H/nh);
+      const init=()=>{ const r=fr.getBoundingClientRect(); const first=!W, s0=sc(); W=r.width; H=r.height; base=Math.max(W/nw,H/nh); minZ=Math.min(W/nw,H/nh)/base*0.6; zr.min=minZ.toFixed(2);
         if(first){ x=(W-nw*base)/2; y=(H-nh*base)*0.25; } else { x*=sc()/s0; y*=sc()/s0; } draw(); };
       requestAnimationFrame(init);
       const onRs=()=>init(); window.addEventListener("resize",onRs);
@@ -1166,13 +1168,19 @@ function cadrer(src){
       fr.addEventListener("pointerup",up); fr.addEventListener("pointercancel",up);
       fr.addEventListener("wheel",e=>{ e.preventDefault(); const r=fr.getBoundingClientRect(); zoomTo(z*(e.deltaY<0?1.08:1/1.08),e.clientX-r.left,e.clientY-r.top); },{passive:false});
       zr.addEventListener("input",()=>zoomTo(Number(zr.value)));
+      bg.querySelector("#czm").onclick=()=>zoomTo(z/1.15); bg.querySelector("#czp").onclick=()=>zoomTo(z*1.15);
       const close=()=>{ window.removeEventListener("resize",onRs); bg.remove(); };
       bg.querySelector("#cx").onclick=()=>{ close(); ok(null); };
       bg.addEventListener("click",e=>{ if(e.target===bg){ close(); ok(null); } });
       bg.querySelector("#cok").onclick=()=>{
         const s=sc(), c=document.createElement("canvas"); c.width=1200; c.height=900;
-        const g=c.getContext("2d"); g.imageSmoothingQuality="high";
-        g.drawImage(img,-x/s,-y/s,W/s,H/s,0,0,1200,900);
+        const g=c.getContext("2d"), k=1200/W; g.imageSmoothingQuality="high";
+        if(nw*s<W-0.5||nh*s<H-0.5){ // dézoomé : fond flou derrière la photo
+          g.fillStyle="#120f0b"; g.fillRect(0,0,1200,900);
+          if("filter" in g){ const cb=Math.max(1200/nw,900/nh)*1.15; g.filter="blur(30px) brightness(0.55)";
+            g.drawImage(img,(1200-nw*cb)/2,(900-nh*cb)/2,nw*cb,nh*cb); g.filter="none"; }
+        }
+        g.drawImage(img,0,0,nw,nh,x*k,y*k,nw*s*k,nh*s*k);
         try{ c.toBlob(b=>{ close(); b?ok(b):ko(new Error("conversion")); },"image/jpeg",0.88); }
         catch(err){ close(); ko(new Error("impossible de lire cette photo, renvoie-la depuis ton appareil")); }
       };
